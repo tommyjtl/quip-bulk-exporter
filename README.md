@@ -2,14 +2,21 @@
 
 Export Quip documents, spreadsheets, and chats using the [Quip Admin API](https://quip.com/dev/admin/documentation/current).
 
+## Why this exists
+
+Salesforce is [retiring all Quip products](https://help.salesforce.com/s/articleView?id=005299603&type=1). Subscriptions cannot be renewed after **March 1, 2027**, and each site remains available only until its current subscription term ends. There is no automatic migration of your content—you need to export it yourself before access is restricted and data is deleted.
+
+After subscription expiry, Salesforce describes a phased shutdown: a read-only period, then blocked logins, then permanent data deletion. See the [Quip retirement announcement](https://help.salesforce.com/s/articleView?id=005299603&type=1) for official timelines and guidance.
+
+Quip’s UI exports documents one at a time. For large libraries, Salesforce documents [bulk export via the Admin API](https://help.salesforce.com/s/articleView?id=005318935&type=1). This project wraps that API (and related Automation endpoints) into a resumable pipeline: inventory your account, capture raw content, export chat messages, and lay files out in your original folder structure—so you can archive or move content to Notion, Confluence, Slack, or plain files on disk before the deadline.
+
 This tool follows a multi-layer export architecture:
 
 1. **Inventory** — discover threads, folders, and users; write a manifest
 2. **Raw capture** — API HTML + metadata JSON (+ XLSX for spreadsheets)
-3. **Rendered export** — bulk HTML / XLSX *(planned)*
-4. **Messages** — structured conversation JSON for chats
-5. **Layout** — mirror Quip folder tree from manifest + raw capture
-6. **Rendered export** — bulk HTML / XLSX *(planned)*
+3. **Messages** — structured conversation JSON for chats
+4. **Layout** — mirror Quip folder tree from manifest + raw capture
+5. **Rendered export** — bulk HTML / XLSX *(planned)*
 
 ## Requirements
 
