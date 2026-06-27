@@ -9,7 +9,7 @@ import httpx
 from dataclasses import replace
 
 from quip_bulk_exporter.config import Settings
-from quip_bulk_exporter.rate_limit import RateLimitGate, retry_after_seconds
+from quip_bulk_exporter.rate_limit import RateLimitGate, format_resume_at, retry_after_seconds
 
 logger = logging.getLogger(__name__)
 
@@ -98,9 +98,10 @@ class QuipClient:
             if response.status_code in (429, 503) and attempt < max_retries:
                 retry_after = retry_after_seconds(response, attempt=attempt)
                 logger.warning(
-                    "Rate limited (%s); retrying in %.1fs (%s)",
+                    "Rate limited (%s); retrying in %.1fs (~%s) (%s)",
                     response.status_code,
                     retry_after,
+                    format_resume_at(retry_after),
                     _format_rate_limit_headers(response),
                 )
                 self._rate_limit.defer(retry_after)

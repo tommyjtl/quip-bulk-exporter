@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import logging
 import shutil
 from dataclasses import dataclass, field
@@ -13,6 +12,7 @@ from quip_bulk_exporter.manifest_io import (
     raw_thread_dir,
     sanitize_path_segment,
     thread_display_name,
+    write_json,
 )
 
 logger = logging.getLogger(__name__)
@@ -143,8 +143,4 @@ def _write_layout_index(
         },
     }
     layout_root.mkdir(parents=True, exist_ok=True)
-    index_path = layout_root / "index.json"
-    index_path.write_text(
-        json.dumps(index, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
+    write_json(layout_root / "index.json", index)

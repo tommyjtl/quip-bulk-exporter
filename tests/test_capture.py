@@ -115,6 +115,42 @@ def test_capture_resume_skips_completed(tmp_path: Path) -> None:
     client.get_thread_html.assert_not_called()
 
 
+def test_capture_resume_retries_failed_threads(tmp_path: Path) -> None:
+    manifest = tmp_path / "manifest" / "threads.json"
+    _write_manifest(
+        manifest,
+        {
+            "DOC12345678": {
+                "thread_id": "DOC12345678",
+                "type": "document",
+                "supported": True,
+                "export_status": "failed",
+            }
+        },
+    )
+    cp_path = tmp_path / "manifest" / "capture-checkpoint.json"
+    cp_path.parent.mkdir(parents=True, exist_ok=True)
+    cp_path.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "updated_at": "",
+                "completed_thread_ids": [],
+                "failed_threads": {"DOC12345678": "404"},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    client = MagicMock()
+    client.get_thread_html.return_value = ("<p>ok</p>", 1)
+
+    stats = capture_threads(client, output_dir=tmp_path, resume=True)
+
+    assert stats.captured == 1
+    client.get_thread_html.assert_called_once()
+
+
 def test_capture_records_api_failure(tmp_path: Path) -> None:
     manifest = tmp_path / "manifest" / "threads.json"
     _write_manifest(

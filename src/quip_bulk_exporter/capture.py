@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import logging
 import time
 from dataclasses import dataclass
@@ -20,6 +19,7 @@ from quip_bulk_exporter.manifest_io import (
     load_threads_manifest,
     raw_thread_dir,
     save_threads_manifest,
+    write_json,
 )
 
 logger = logging.getLogger(__name__)
@@ -52,6 +52,7 @@ def capture_threads(
 
     threads = load_threads_manifest(output_dir)
     candidates = _select_capture_targets(threads, thread_ids=thread_ids)
+    candidate_set = set(candidates)
     cp_file = capture_checkpoint_path(output_dir)
 
     checkpoint: CaptureCheckpoint | None = None
@@ -62,7 +63,7 @@ def capture_threads(
         if checkpoint:
             logger.info(
                 "Resuming capture: %s",
-                format_capture_progress(checkpoint, total=len(candidates)),
+                format_capture_progress(checkpoint, total=len(candidates), candidate_ids=candidate_set),
             )
 
     if checkpoint is None:
@@ -71,11 +72,7 @@ def capture_threads(
     completed = set(checkpoint.completed_thread_ids)
     stats = CaptureStats(total=len(candidates))
 
-    pending = [
-        thread_id
-        for thread_id in candidates
-        if thread_id not in completed and thread_id not in checkpoint.failed_threads
-    ]
+    pending = _pending_capture_threads(candidates, checkpoint, threads)
     if limit is not None:
         pending = pending[:limit]
 
@@ -86,6 +83,7 @@ def capture_threads(
         if dest_dir is None:
             raise ValueError(f"Thread {thread_id} has no output directory")
 
+        checkpoint.failed_threads.pop(thread_id, None)
         if resume and _is_captured(dest_dir, thread_type):
             logger.debug("Skipping already captured thread %s", thread_id)
             entry["export_status"] = "captured"
@@ -155,6 +153,22 @@ def _select_capture_targets(
     ]
 
 
+def _pending_capture_threads(
+    candidates: list[str],
+    checkpoint: CaptureCheckpoint,
+    threads: dict[str, dict[str, Any]],
+) -> list[str]:
+    completed = set(checkpoint.completed_thread_ids)
+    pending: list[str] = []
+    for thread_id in candidates:
+        if thread_id in completed:
+            continue
+        if thread_id in checkpoint.failed_threads and threads[thread_id].get("export_status") != "failed":
+            continue
+        pending.append(thread_id)
+    return pending
+
+
 def _is_captured(dest_dir: Path, thread_type: str) -> bool:
     if thread_type == "spreadsheet":
         return (dest_dir / "content.xlsx").is_file() and (dest_dir / "meta.json").is_file()
@@ -195,10 +209,7 @@ def _write_meta(
         "files": files,
         "html_pages": html_pages,
     }
-    (dest_dir / "meta.json").write_text(
-        json.dumps(meta, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
+    write_json(dest_dir / "meta.json", meta)
 
 
 def _mark_completed(checkpoint: CaptureCheckpoint, thread_id: str) -> None:

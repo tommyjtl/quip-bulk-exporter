@@ -7,6 +7,11 @@ from typing import Any
 
 INVALID_PATH_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 WHITESPACE = re.compile(r"\s+")
+JSON_ASCII_ESCAPE = re.compile(r"\\u[0-9a-fA-F]{4}")
+
+
+def dumps_json(data: Any) -> str:
+    return json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False)
 
 
 def load_json(path: Path) -> Any:
@@ -15,7 +20,11 @@ def load_json(path: Path) -> Any:
 
 def write_json(path: Path, data: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    path.write_text(dumps_json(data) + "\n", encoding="utf-8")
+
+
+def json_has_ascii_escapes(text: str) -> bool:
+    return bool(JSON_ASCII_ESCAPE.search(text))
 
 
 def load_threads_manifest(output_dir: Path) -> dict[str, dict[str, Any]]:

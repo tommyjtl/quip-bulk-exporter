@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-import json
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from quip_bulk_exporter.inventory import Scope
+from quip_bulk_exporter.manifest_io import write_json
 from quip_bulk_exporter.records import FolderRecord, ThreadRecord
 
 
@@ -58,10 +58,10 @@ def write_manifest(
         },
     }
 
-    _write_json(manifest_dir / "index.json", index)
-    _write_json(manifest_dir / "threads.json", thread_entries)
-    _write_json(manifest_dir / "folders.json", folder_entries)
-    _write_json(manifest_dir / "users.json", users)
+    write_json(manifest_dir / "index.json", index)
+    write_json(manifest_dir / "threads.json", thread_entries)
+    write_json(manifest_dir / "folders.json", folder_entries)
+    write_json(manifest_dir / "users.json", users)
 
     return manifest_dir
 
@@ -87,6 +87,3 @@ def _compute_path(folder_id: str, folders: dict[str, FolderRecord]) -> list[str]
     parts.reverse()
     return parts
 
-
-def _write_json(path: Path, data: Any) -> None:
-    path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")

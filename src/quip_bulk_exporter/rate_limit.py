@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import time
+from datetime import datetime
 
 import httpx
 
@@ -20,6 +21,10 @@ REMAINING_RESET_PAIRS = (
 )
 
 LOW_REMAINING_THRESHOLD = 2
+
+
+def format_resume_at(seconds: float) -> str:
+    return datetime.fromtimestamp(time.time() + seconds).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def seconds_until_reset(reset_value: str) -> float | None:
@@ -102,7 +107,11 @@ class RateLimitGate:
         )
         if earliest > now:
             delay = earliest - now
-            logger.info("Waiting %.1fs before next API request", delay)
+            logger.info(
+                "Waiting %.1fs before next API request (resume ~%s)",
+                delay,
+                format_resume_at(delay),
+            )
             time.sleep(delay)
 
     def mark_request_finished(self) -> None:
@@ -116,9 +125,10 @@ class RateLimitGate:
         if pause is None:
             return
         logger.info(
-            "Rate budget low (%s); pausing %.1fs until reset",
+            "Rate budget low (%s); pausing %.1fs until reset (~%s)",
             _format_remaining_headers(response),
             pause,
+            format_resume_at(pause),
         )
         self.defer(pause)
 

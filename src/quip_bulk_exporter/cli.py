@@ -14,6 +14,7 @@ from quip_bulk_exporter.config import ConfigError, Settings
 from quip_bulk_exporter.inventory import Scope, collect_inventory, collect_users
 from quip_bulk_exporter.layout import build_layout
 from quip_bulk_exporter.messages import export_messages
+from quip_bulk_exporter.postprocess import postprocess_export
 from quip_bulk_exporter.messages_checkpoint import (
     format_messages_progress,
     load_messages_checkpoint,
@@ -45,7 +46,8 @@ def _configure_logging(verbose: bool) -> None:
     level = logging.DEBUG if verbose else logging.INFO
     logging.basicConfig(
         level=level,
-        format="%(levelname)s %(message)s",
+        format="%(asctime)s %(levelname)s %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
         stream=sys.stderr,
     )
 
@@ -427,6 +429,44 @@ def export_messages_cmd(
         f"({stats.total} eligible threads)",
         fg=typer.colors.GREEN if stats.failed == 0 else typer.colors.YELLOW,
     )
+
+
+@app.command("postprocess")
+def postprocess_cmd(
+    output: Path = typer.Option(Path("export"), "--output", "-o", help="Output directory"),
+    manifest: bool = typer.Option(
+        False,
+        "--manifest",
+        help="Also rewrite manifest/*.json (thread titles, folder names, etc.)",
+    ),
+    all_json: bool = typer.Option(
+        False,
+        "--all",
+        help="Rewrite all JSON under export/ (raw meta, manifest, layout, chats)",
+    ),
+    dry_run: bool = typer.Option(
+        False,
+        "--dry-run",
+        help="Report files that would be updated without writing",
+    ),
+    verbose: bool = typer.Option(False, "--verbose", "-v"),
+) -> None:
+    """Rewrite JSON files with literal UTF-8 instead of \\uXXXX escapes (no API calls)."""
+    _configure_logging(verbose)
+    stats = postprocess_export(
+        output,
+        include_manifest=manifest,
+        include_all=all_json,
+        dry_run=dry_run,
+    )
+    action = "Would update" if dry_run else "Updated"
+    typer.secho(
+        f"Postprocess finished: {action} {stats.updated} of {stats.scanned} JSON files "
+        f"({stats.skipped} already readable)",
+        fg=typer.colors.GREEN if not stats.errors else typer.colors.YELLOW,
+    )
+    if stats.errors:
+        typer.secho(f"  {len(stats.errors)} errors (see logs)", fg=typer.colors.YELLOW)
 
 
 @app.command("layout")

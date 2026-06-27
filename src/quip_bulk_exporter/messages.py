@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -13,6 +12,7 @@ from quip_bulk_exporter.manifest_io import (
     load_threads_manifest,
     raw_thread_dir,
     save_threads_manifest,
+    write_json,
 )
 from quip_bulk_exporter.messages_checkpoint import (
     MessagesCheckpoint,
@@ -50,6 +50,7 @@ def export_messages(
         thread_ids=thread_ids,
         include_all_threads=include_all_threads,
     )
+    candidate_set = set(candidates)
     cp_file = messages_checkpoint_path(output_dir)
 
     checkpoint: MessagesCheckpoint | None = None
@@ -60,7 +61,11 @@ def export_messages(
         if checkpoint:
             logger.info(
                 "Resuming messages export: %s",
-                format_messages_progress(checkpoint, total=len(candidates)),
+                format_messages_progress(
+                    checkpoint,
+                    total=len(candidates),
+                    candidate_ids=candidate_set,
+                ),
             )
 
     if checkpoint is None:
@@ -69,11 +74,7 @@ def export_messages(
     completed = set(checkpoint.completed_thread_ids)
     stats = MessagesExportStats(total=len(candidates))
 
-    pending = [
-        thread_id
-        for thread_id in candidates
-        if thread_id not in completed and thread_id not in checkpoint.failed_threads
-    ]
+    pending = _pending_message_threads(candidates, checkpoint, threads)
     if limit is not None:
         pending = pending[:limit]
 
@@ -83,6 +84,8 @@ def export_messages(
         if dest_dir is None:
             raise ValueError(f"Thread {thread_id} has no output directory")
         messages_path = dest_dir / "messages.json"
+
+        checkpoint.failed_threads.pop(thread_id, None)
 
         if resume and messages_path.is_file():
             entry["messages_status"] = "exported"
@@ -102,10 +105,7 @@ def export_messages(
                 "message_count": len(messages),
                 "messages": messages,
             }
-            messages_path.write_text(
-                json.dumps(payload, indent=2, sort_keys=True) + "\n",
-                encoding="utf-8",
-            )
+            write_json(messages_path, payload)
             entry["messages_status"] = "exported"
             _mark_completed(checkpoint, thread_id)
             checkpoint.failed_threads.pop(thread_id, None)
@@ -176,6 +176,22 @@ def _select_message_targets(
             if status in {None, "pending", "failed"}:
                 result.append(thread_id)
     return result
+
+
+def _pending_message_threads(
+    candidates: list[str],
+    checkpoint: MessagesCheckpoint,
+    threads: dict[str, dict[str, Any]],
+) -> list[str]:
+    completed = set(checkpoint.completed_thread_ids)
+    pending: list[str] = []
+    for thread_id in candidates:
+        if thread_id in completed:
+            continue
+        if thread_id in checkpoint.failed_threads and threads[thread_id].get("messages_status") != "failed":
+            continue
+        pending.append(thread_id)
+    return pending
 
 
 def _mark_completed(checkpoint: MessagesCheckpoint, thread_id: str) -> None:

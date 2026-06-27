@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-import json
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+
+from quip_bulk_exporter.manifest_io import load_json, write_json
 
 
 MESSAGES_CHECKPOINT_VERSION = 1
@@ -27,17 +28,27 @@ def messages_checkpoint_path(output_dir: Path) -> Path:
 def load_messages_checkpoint(path: Path) -> MessagesCheckpoint | None:
     if not path.is_file():
         return None
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = load_json(path)
     return MessagesCheckpoint(**data)
 
 
 def save_messages_checkpoint(path: Path, checkpoint: MessagesCheckpoint) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     checkpoint.touch()
-    path.write_text(json.dumps(asdict(checkpoint), indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    write_json(path, asdict(checkpoint))
 
 
-def format_messages_progress(checkpoint: MessagesCheckpoint, *, total: int) -> str:
-    completed = len(checkpoint.completed_thread_ids)
-    failed = len(checkpoint.failed_threads)
-    return f"messages={completed}/{total} failed={failed} pending={total - completed - failed}"
+def format_messages_progress(
+    checkpoint: MessagesCheckpoint,
+    *,
+    total: int,
+    candidate_ids: set[str] | None = None,
+) -> str:
+    if candidate_ids is not None:
+        completed = sum(1 for tid in checkpoint.completed_thread_ids if tid in candidate_ids)
+        failed = sum(1 for tid in checkpoint.failed_threads if tid in candidate_ids)
+    else:
+        completed = len(checkpoint.completed_thread_ids)
+        failed = len(checkpoint.failed_threads)
+    pending = max(0, total - completed - failed)
+    return f"messages={completed}/{total} failed={failed} pending={pending}"

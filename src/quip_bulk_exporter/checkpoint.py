@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-import json
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
+from quip_bulk_exporter.manifest_io import load_json, write_json
 from quip_bulk_exporter.records import FolderRecord, ThreadRecord
 
 InventoryPhase = Literal[
@@ -50,7 +50,7 @@ def checkpoint_path(output_dir: Path) -> Path:
 def load_checkpoint(path: Path) -> InventoryCheckpoint | None:
     if not path.is_file():
         return None
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = load_json(path)
     walk = data.pop("folder_walk", {})
     cp = InventoryCheckpoint(
         folder_walk=FolderWalkState(
@@ -65,7 +65,7 @@ def load_checkpoint(path: Path) -> InventoryCheckpoint | None:
 def save_checkpoint(path: Path, checkpoint: InventoryCheckpoint) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = asdict(checkpoint)
-    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    write_json(path, payload)
 
 
 def checkpoint_to_threads(checkpoint: InventoryCheckpoint) -> dict[str, ThreadRecord]:
